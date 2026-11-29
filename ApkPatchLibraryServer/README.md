@@ -12,11 +12,18 @@
 
 ## 命令
 
-在仓库根目录执行：
+在仓库根目录执行。将示例中的路径替换为实际 APK 的绝对路径；不需要指定版本的淘宝 APK。
 
 ```bash
-./gradlew :server:run --args='diff ../Apks/淘宝v10.65.10.apk ../Apks/淘宝v10.65.20.apk /tmp/taobao.patch'
-./gradlew :server:run --args='patch ../Apks/淘宝v10.65.10.apk /tmp/taobao-rebuilt.apk /tmp/taobao.patch'
+./gradlew :server:build
+
+java -jar ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar \
+  diff /path/to/old.apk /path/to/new.apk /path/to/update.patch
+
+java -jar ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar \
+  patch /path/to/old.apk /path/to/rebuilt.apk /path/to/update.patch
+
+cmp /path/to/new.apk /path/to/rebuilt.apk
 ```
 
 参数顺序固定：
@@ -60,13 +67,9 @@ native 产物位于：
 - macOS：`build/native/libApkPatchLibraryServer.dylib`
 - Linux：`build/native/libApkPatchLibraryServer.so`
 
-默认 JAR 主类是 `com.cundong.cli.ApkPatchCli`。native 库已打进 JAR，运行时会提取到
-进程私有临时目录，因此 JAR 和 `installDist`/ZIP 均可整体搬运：
-
-```bash
-java -jar build/libs/ApkPatchLibraryServer-2.0-all.jar \
-  diff ../Apks/淘宝v10.65.10.apk ../Apks/淘宝v10.65.20.apk /tmp/taobao.patch
-```
+可执行 JAR 主类是 `com.cundong.cli.ApkPatchCli`。原生库已打进 JAR，运行时会提取到
+进程私有临时目录。JAR 和 `installDist`/ZIP 可以搬到相同操作系统和 JVM 架构的主机使用。
+公开 CI 会用上面这个文件名找到 JAR，再在临时目录里运行 `diff` 和 `patch` 并比较还原结果。
 
 Patch and bzip2 sources are shared with the Android library. The CLI remains generic;
 `./gradlew -PsampleFixture=taobao verifyFixtures` runs the real Taobao pair from `Apks/fixtures.json`.

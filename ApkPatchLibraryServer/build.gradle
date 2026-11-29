@@ -94,7 +94,9 @@ sourceSets {
 
 // fat jar：Java + native，方便 `java -jar` 直接运行。
 def fatJar = tasks.register('fatJar', Jar) {
-    archiveClassifier = 'all'
+    // Keep the source-build filename used by the Quick Start independent of the Gradle module name.
+    archiveBaseName.set('ApkPatchLibraryServer')
+    archiveClassifier.set('all')
     dependsOn compileNative
     from sourceSets.main.output
     from nativeOut

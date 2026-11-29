@@ -22,6 +22,8 @@ jobs:
       - run: sh ApkPatchLibrary/scripts/run-host-jni-tests.sh
       - run: python3 -B -m unittest discover -s scripts/tests -v
       - run: ./gradlew :server:build --no-daemon
+      - name: Verify the source Quick Start JAR
+        run: python3 scripts/smoke_release_cli.py ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar
       - run: python3 scripts/check_repository.py
       - run: git diff --check
   android:

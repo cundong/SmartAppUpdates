@@ -48,6 +48,12 @@ Android 库支持 API 21 及以上，构建 `armeabi-v7a`、`arm64-v8a` 和 `x86
 ./gradlew :apkPatchLibrary:check :apkPatchLibrary:assembleRelease :server:build
 ```
 
+如果只需要主机 CLI，在仓库根目录单独构建 CLI 模块：
+
+```sh
+./gradlew :server:build
+```
+
 构建产物：
 
 - Android AAR：`ApkPatchLibrary/build/outputs/aar/`
@@ -66,6 +72,8 @@ java -jar ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar \
 
 java -jar ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar \
   patch /path/to/old.apk /path/to/rebuilt.apk /path/to/update.patch
+
+cmp /path/to/new.apk /path/to/rebuilt.apk
 ```
 
 参数顺序分别为 `diff <old> <new> <patch>` 和 `patch <old> <new> <patch>`。CLI 可以处理符合要求的其他输入文件，不绑定示例 APK。`ApkPatchLibraryServer` 是本地命令行工具，不提供 HTTP 更新服务。

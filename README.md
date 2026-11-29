@@ -48,6 +48,12 @@ These commands do **not** require the sample APKs:
 ./gradlew :apkPatchLibrary:check :apkPatchLibrary:assembleRelease :server:build
 ```
 
+If you only need the host CLI, build just that module from the repository root:
+
+```sh
+./gradlew :server:build
+```
+
 Build outputs:
 
 - Android AAR: `ApkPatchLibrary/build/outputs/aar/`
@@ -66,6 +72,8 @@ java -jar ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar \
 
 java -jar ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar \
   patch /path/to/old.apk /path/to/rebuilt.apk /path/to/update.patch
+
+cmp /path/to/new.apk /path/to/rebuilt.apk
 ```
 
 The argument order is `diff <old> <new> <patch>` and `patch <old> <new> <patch>`. The CLI accepts any suitable input pair; it is not tied to the sample APKs. `ApkPatchLibraryServer` is a local command-line tool, not an HTTP update service.

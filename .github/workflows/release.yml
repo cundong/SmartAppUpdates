@@ -32,7 +32,9 @@ jobs:
         run: |
           ./gradlew :apkPatchLibrary:check :apkPatchLibrary:assembleRelease :app:verifyFixtures -PsampleFixture=public --no-daemon
           mkdir -p release-out
-          cp ApkPatchLibrary/build/outputs/aar/ApkPatchLibrary-release.aar "release-out/smartappupdates-${RELEASE_VERSION}.aar"
+          set -- ApkPatchLibrary/build/outputs/aar/*-release.aar
+          test "$#" = 1 && test -f "$1"
+          cp "$1" "release-out/smartappupdates-${RELEASE_VERSION}.aar"
           zip -q -r "release-out/smartappupdates-${RELEASE_VERSION}-licenses.zip" LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses
       - name: Build a standalone minified consumer against only the exact AAR
         run: |
@@ -95,7 +97,9 @@ jobs:
           ./gradlew :server:build --no-daemon
           mkdir -p release-out
           jar="release-out/smartappupdates-${RELEASE_VERSION}-cli-${PLATFORM}.jar"
-          cp ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar "$jar"
+          set -- ApkPatchLibraryServer/build/libs/*-all.jar
+          test "$#" = 1 && test -f "$1"
+          cp "$1" "$jar"
           python3 scripts/smoke_release_cli.py "$jar"
       - uses: actions/upload-artifact@v4
         with:

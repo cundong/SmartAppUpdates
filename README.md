@@ -38,6 +38,8 @@ The Android library supports API 21+ and builds `armeabi-v7a`, `arm64-v8a`, and 
 
 ## Quick start
 
+For prebuilt artifacts, see [GitHub Releases](https://github.com/cundong/SmartAppUpdates/releases) and the [AAR integration guide](ApkPatchLibrary/README.md#use-a-release-aar-in-another-app).
+
 ### Build the library and CLI
 
 These commands do **not** require the sample APKs:

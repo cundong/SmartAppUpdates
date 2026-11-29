@@ -38,6 +38,8 @@ Android 库支持 API 21 及以上，构建 `armeabi-v7a`、`arm64-v8a` 和 `x86
 
 ## 快速开始
 
+预构建产物见 [GitHub Releases](https://github.com/cundong/SmartAppUpdates/releases)。[AAR 接入指南](ApkPatchLibrary/README.md#use-a-release-aar-in-another-app)包含按旧 APK 的 SHA-256 选补丁，以及失败或收益不足时回退整包的规则。
+
 ### 构建合成库与 CLI
 
 以下命令**不需要**示例 APK：

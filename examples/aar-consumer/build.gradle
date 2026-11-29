@@ -1,0 +1,38 @@
+plugins { id 'com.android.application' version '8.10.1' }
+
+def aar = providers.gradleProperty('patchAar').map { file(it) }
+def fixture = providers.gradleProperty('fixtureAssets').map { file(it) }
+
+android {
+    namespace 'com.cundong.smartappupdates.consumer'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.cundong.smartappupdates.consumer'
+        minSdk 21
+        targetSdk 36
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.debug
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    sourceSets.main.assets.srcDir(fixture)
+}
+
+dependencies { implementation files(aar) }
+
+tasks.named('preBuild') {
+    doFirst {
+        if (!aar.isPresent() || !aar.get().isFile()) throw new GradleException('Pass -PpatchAar=/absolute/path/to/release.aar')
+        if (!fixture.isPresent() || !new File(fixture.get(), 'old.apk').isFile()
+                || !new File(fixture.get(), 'update.patch').isFile()) {
+            throw new GradleException('Pass -PfixtureAssets=/absolute/path/to/public/assets')
+        }
+    }
+}

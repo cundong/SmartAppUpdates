@@ -10,9 +10,9 @@ package com.cundong.utils;
  * <pre>{@code
  * String oldApk = context.getPackageManager()
  *         .getApplicationInfo(context.getPackageName(), 0).sourceDir;
- * int result = PatchUtils.patch(oldApk, "/sdcard/new.apk", "/sdcard/update.patch");
+ * int result = PatchUtils.patch(oldApk, "/data/user/0/example/cache/new.apk", "/data/user/0/example/cache/update.patch");
  * if (result == PatchUtils.SUCCESS) {
- *     // 合成成功，校验 MD5/签名后引导安装
+ *     // 合成成功，按可信更新元数据校验 SHA-256，并验证签名后再引导安装
  * }
  * }</pre>
  *

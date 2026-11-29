@@ -20,7 +20,7 @@ def main():
     expected = hashlib.sha256(target.read_bytes()).hexdigest()
     apk, = APKS.glob("*.apk")
     adb("install", "-r", str(apk))
-    output = adb("shell", "am", "instrument", "-w", "-e", "expectedSha256",
+    output = adb("shell", "am", "instrument", "-w", "-r", "-e", "expectedSha256",
                  expected, APP + "/.PatchSmoke")
     print(output)
     if (f"SMARTAPPUPDATES RELEASE AAR SHA256 OK {expected}" not in output

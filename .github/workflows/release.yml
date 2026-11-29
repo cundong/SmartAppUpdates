@@ -1,0 +1,138 @@
+name: Verify release artifacts
+on:
+  pull_request:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  RELEASE_TAG: v2.0.0
+  RELEASE_VERSION: 2.0.0
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;29.0.14206865' 'cmake;3.31.6'
+      - name: Build the exact AAR and public fixture
+        run: |
+          ./gradlew :apkPatchLibrary:check :apkPatchLibrary:assembleRelease :app:verifyFixtures -PsampleFixture=public --no-daemon
+          mkdir -p release-out
+          cp ApkPatchLibrary/build/outputs/aar/ApkPatchLibrary-release.aar "release-out/smartappupdates-${RELEASE_VERSION}.aar"
+          zip -q -r "release-out/smartappupdates-${RELEASE_VERSION}-licenses.zip" LICENSE NOTICE THIRD_PARTY_NOTICES.md licenses
+      - name: Build a standalone minified consumer against only the exact AAR
+        run: |
+          ./gradlew -p examples/aar-consumer :assembleRelease --no-daemon \
+            "-PpatchAar=$PWD/release-out/smartappupdates-${RELEASE_VERSION}.aar" \
+            "-PfixtureAssets=$PWD/ApkPatchLibrarySample/app/build/generated/sample-fixtures/current/assets"
+      - run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Reconstruct the public APK with the release AAR
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          cores: 2
+          ram-size: 1536M
+          script: python3 scripts/smoke_release_aar.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: release-out/*
+          if-no-files-found: error
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: linux-x86_64
+            jvm_arch: x64
+            java_os_arch: amd64
+          - runner: macos-latest
+            platform: macos-arm64
+            jvm_arch: arm64
+            java_os_arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: ${{ matrix.jvm_arch }}
+      - name: Verify JVM architecture
+        env:
+          EXPECTED: ${{ matrix.java_os_arch }}
+        run: |
+          actual="$(java -XshowSettings:properties -version 2>&1 | awk '/^[[:space:]]*os.arch = / {print $3}')"
+          test "$actual" = "$EXPECTED"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and test the native CLI
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          ./gradlew :server:build --no-daemon
+          mkdir -p release-out
+          jar="release-out/smartappupdates-${RELEASE_VERSION}-cli-${PLATFORM}.jar"
+          cp ApkPatchLibraryServer/build/libs/ApkPatchLibraryServer-2.0-all.jar "$jar"
+          python3 scripts/smoke_release_cli.py "$jar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-cli-${{ matrix.platform }}
+          path: release-out/*.jar
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: [android, cli]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: smartappupdates-v2-release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-out
+      - name: Publish only the verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: release-out
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release exists; refusing to replace it."
+            exit 0
+          fi
+          if [ -n "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$RELEASE_TAG")" ]; then
+            echo "Tag exists without a readable release; check it manually."
+            exit 1
+          fi
+          prefix="smartappupdates-${RELEASE_VERSION}"
+          set -- "$prefix.aar" "$prefix-cli-linux-x86_64.jar" "$prefix-cli-macos-arm64.jar" "$prefix-licenses.zip"
+          sha256sum "$@" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$RELEASE_TAG" "$@" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "SmartAppUpdates $RELEASE_VERSION" \
+            --notes "Android AAR (API 21+; armeabi-v7a, arm64-v8a, x86_64) and Java 17+ CLI JARs for Linux x86-64 and macOS ARM64 JVMs. Verify downloads with SHA256SUMS.txt. The standalone minified Android consumer reproduced the public fixture byte-for-byte by SHA-256, and both shipped JARs passed an independent round trip. See the Android library README for integration and full-APK fallback."

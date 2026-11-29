@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="SmartAppUpdates AAR smoke test" />
+    <instrumentation android:name=".PatchSmoke"
+        android:targetPackage="com.cundong.smartappupdates.consumer" />
+</manifest>

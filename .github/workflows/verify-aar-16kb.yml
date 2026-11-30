@@ -1,0 +1,89 @@
+name: Verify published AAR on 16 KB Android
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/verify-aar-16kb.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  RELEASE_TAG: v2.0.0
+  AAR_NAME: smartappupdates-2.0.0.aar
+  AAR_SHA256: 54f3229b8fba73ca5c3797df686c9d1390b6938037a6c3d9e70aa4273c802b9e
+jobs:
+  published-aar-x86-64:
+    name: Published AAR / Android 15 / x86-64 / 16 KB
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: cundong/SmartAppUpdates
+          ref: refs/tags/v2.0.0
+          path: release-source
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Download and verify the published AAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$RELEASE_TAG" --repo cundong/SmartAppUpdates \
+            --pattern "$AAR_NAME" --dir "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          printf '%s  %s\n' "$AAR_SHA256" "$AAR_NAME" | sha256sum --check --strict
+          printf 'Published AAR SHA-256: `%s`\n\n' "$AAR_SHA256" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build the tagged public fixture and standalone R8 consumer
+        working-directory: release-source
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;29.0.14206865' 'cmake;3.31.6'
+          ./gradlew :app:verifyFixtures -PsampleFixture=public --no-daemon
+          ./gradlew -p examples/aar-consumer :assembleRelease --no-daemon \
+            "-PpatchAar=$RUNNER_TEMP/$AAR_NAME" \
+            "-PfixtureAssets=$PWD/ApkPatchLibrarySample/app/build/generated/sample-fixtures/current/assets"
+          set -- examples/aar-consumer/build/outputs/apk/release/*.apk
+          test "$#" = 1
+          test -f "$1"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$1"
+      - name: Find an Android 15 16 KB x86-64 system image
+        id: image
+        shell: bash
+        run: |
+          # SDK package listings can include SDK extension suffixes.
+          image_api="$(sdkmanager --list | awk -F ';' \
+            '/^[[:space:]]*system-images;android-35(-ext[0-9]+)?;google_apis_ps16k;x86_64[[:space:]]*\|/ {
+              sub(/^android-/, "", $2); print $2
+            }' | sort -Vu | tail -n 1)"
+          if [[ -z "$image_api" ]]; then
+            echo "::error::No Android 15 google_apis_ps16k x86_64 image found."
+            exit 1
+          fi
+          echo "api=$image_api" >> "$GITHUB_OUTPUT"
+          echo "Selected system image: system-images;android-$image_api;google_apis_ps16k;x86_64"
+      - run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Verify the guest and reconstruct the fixture
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          system-image-api-level: ${{ steps.image.outputs.api }}
+          target: google_apis_ps16k
+          arch: x86_64
+          cores: 2
+          ram-size: 2048M
+          working-directory: release-source
+          script: >-
+            bash -e -o pipefail -c '
+            page_size="$(adb shell getconf PAGE_SIZE | tr -d "\r")";
+            abi="$(adb shell getprop ro.product.cpu.abi | tr -d "\r")";
+            api="$(adb shell getprop ro.build.version.sdk | tr -d "\r")";
+            printf "Guest: API %s, ABI %s, PAGE_SIZE=%s\n" "$api" "$abi" "$page_size" | tee -a "$GITHUB_STEP_SUMMARY";
+            test "$api" = 35 && test "$abi" = x86_64 && test "$page_size" = 16384 || exit 1;
+            python3 scripts/smoke_release_aar.py | tee -a "$GITHUB_STEP_SUMMARY"'

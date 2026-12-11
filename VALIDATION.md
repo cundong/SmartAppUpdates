@@ -101,3 +101,59 @@ On 2026-11-28 this check passed on a Xiaomi 14 Pro running Android 16. The demo 
 10.59.40 from 10.59.20 and the supplied patch. The test ended after dismissing installation
 confirmation and verifying the digest. The [public emulator test](scripts/smoke_sample.py)
 separately completes installation of the project-owned fixture and checks the installed bytes.
+
+## Published v2.0.0 AAR: ARM64 16 KB in-place update
+
+The [standalone test app](examples/arm64-update-acceptance/) exercises a single-APK
+update using the published v2.0.0 AAR and macOS ARM64 CLI, not a source-built AAR.
+It is separate from the [Android 15 x86-64 CI run](https://github.com/cundong/SmartAppUpdates/actions/workflows/verify-aar-16kb.yml),
+which verifies reconstruction in a minified consumer but does not install an update.
+
+**Verified on December 11, 2026:** Android 16 / API 36 ARM64 **emulator**,
+`PAGE_SIZE=16384`, with a 64-bit app process. The released CLI created the patch
+from the installed v1 `base.apk`. The app reconstructed v2 using the released AAR,
+checked SHA-256, package name, signer and version, and handed the APK to the system
+installer. Selecting **Update** completed an in-place install. The installed v2 APK
+matched the target SHA-256, and v1's private marker survived a cold start of v2.
+This result does **not** establish coverage on physical ARM64 16 KB hardware.
+
+### Physical-device rerun
+
+Use an Apple Silicon Mac with an ARM64 JDK 17+, platform-tools, SDK Platform 36 and
+Build Tools 35.0.0. The test phone needs Android 13 or newer, USB debugging and a
+measured page size of 16,384 bytes. Run from the repository root:
+
+```sh
+cd examples/arm64-update-acceptance
+bash build.sh
+adb devices
+bash run.sh check DEVICE_ID
+bash run.sh stage DEVICE_ID
+```
+
+Replace `DEVICE_ID` with the intended physical device's ADB serial. `check` is
+read-only; it rejects emulators, non-ARM64 devices and other page sizes. `build.sh`
+pins both release artifacts by SHA-256, generates a local test signing key and
+validates both signed APKs for 16 KB ZIP alignment. All downloads, keys and outputs
+are under the ignored `build/` directory. `stage` installs only the dedicated
+`org.smartappupdates.acceptance` v1 fixture; it refuses to replace an existing
+fixture. It records v1's randomly generated `no_backup` marker and creates the
+patch from the actual installed APK.
+
+In **SmartAppUpdates Acceptance**, tap **Reconstruct and update**. If Android asks
+for permission to install from this test app, grant it to the fixture only, return,
+then tap the button again. Confirm **Update** in the Android installer. Do not
+uninstall v1 or install v2 with ADB, since either would invalidate the test.
+
+```sh
+adb -s DEVICE_ID logcat -d -s SAUAccept
+bash run.sh verify DEVICE_ID
+```
+
+The install trace must show `RECONSTRUCTION_VERIFIED`, `SYSTEM_CONFIRMATION_OPENED`
+and `INSTALL_STATUS=0` for this run. The verifier requires installed version 2, the
+target APK digest and the original marker after a cold launch. The v2 app never
+creates the marker. For a physical result report the device model, OS, ABI, page
+size and checks above, but omit the ADB serial and marker value. Revoke the test
+app's install permission when finished. This procedure does not cover split APKs,
+AABs, silent installation or a distribution service.
